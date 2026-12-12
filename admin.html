@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f2a33">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>ALVA SIGEM · Administración</title>
+<style>
+:root{--ink:#0f2a33;--bg:#eef3f4;--card:#fff;--line:#d3dee1;--acc:#0e7c86;--moon:#e9b949;--bad:#b3261e;--ok:#1b7a43;--mut:#5b7078}
+@media print{header,nav,form,.noimp,button{display:none!important}body{background:#fff;color:#000}.card{border:0}}
+@media(prefers-color-scheme:dark){:root{--ink:#e8f0f2;--bg:#0b1a20;--card:#122830;--line:#24414b;--acc:#2bb3bf;--mut:#8aa5ad}}
+*{box-sizing:border-box;margin:0}
+body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,input,select{font:inherit;color:inherit}
+button{border:0;border-radius:12px;padding:10px 14px;background:var(--acc);color:#fff;font-weight:600;min-height:44px}
+button.sec{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+input,select{width:100%;padding:11px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);min-height:44px}
+:focus-visible{outline:3px solid var(--moon);outline-offset:2px}
+#app{max-width:640px;margin:0 auto}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#0f2a33;color:#eef3f4}
+header b{flex:1;font-size:18px}
+header a{color:#eef3f4}
+nav{display:flex;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line)}
+nav button{flex:1 0 auto;background:none;color:var(--mut);border-radius:0;border-bottom:3px solid transparent}
+nav button.on{color:var(--ink);border-color:var(--moon)}
+main{padding:14px 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 10px}
+.row{display:flex;gap:10px;align-items:center}.g{flex:1;min-width:0}
+.mut{color:var(--mut);font-size:14px}.bad{color:var(--bad)}.ok{color:var(--ok)}
+.n{font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}th.n,td.n{text-align:right}
+.msg{padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);margin:0 0 10px}
+h2{font-size:17px;margin:14px 0 8px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="ui.js"></script>
+<script src="data.js"></script>
+<script>
+const U='https://rtlfckdpqqijolpujgye.supabase.co',K='sb_publishable_9tqYwFFnCf5PdjCHK7bkOA_akVMuUeg';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=n=>Number(n||0).toLocaleString('es-CU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const uid=()=>crypto.randomUUID(),$=s=>document.querySelector(s);
+const hoy=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Havana'});
+let ses=JSON.parse(localStorage.getItem('mlg_ses')||'null'),perfil=null,tab='res',msg='',err=false,D={usr:[],res:null,sal:[],prods:[],cuentas:[],caja:null,cierres:[],pend:null,rep:null,draft:[]};
+async function api(p,o={}){
+  if(ses.exp<Date.now()/1000+60){try{const r=await raw('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:ses.refresh_token})},0);ses={access_token:r.access_token,refresh_token:r.refresh_token,exp:Math.floor(Date.now()/1000)+r.expires_in,uid:ses.uid};localStorage.setItem('mlg_ses',JSON.stringify(ses))}catch(e){}}
+  return raw(p,o,1);
+}
+async function raw(p,o,a){
+  let r;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),30000);try{r=await fetch(U+p,{...o,signal:ac.signal,headers:{apikey:K,'Content-Type':'application/json',...(a?{Authorization:'Bearer '+ses.access_token}:{}),...o.headers}})}catch(e){throw new Error('Sin conexión')}finally{clearTimeout(to)}
+  const t=await r.text();let d=null;try{d=t?JSON.parse(t):null}catch{}
+  if(!r.ok)throw new Error((d&&(d.message||d.msg||d.error_description))||'Error '+r.status);return d;
+}
+const rpcRaw=(f,b)=>api('/rest/v1/rpc/'+f,{method:'POST',body:JSON.stringify(b||{})}),getRaw=p=>api('/rest/v1/'+p);
+const rpc=(f,b)=>ALVA.rpc(rpcRaw,f,b),get=p=>ALVA.get(getRaw,p);let ST={pend:0,err:[]};
+const restRaw=(m,p,b)=>api(p,{method:m,headers:{Prefer:m==='POST'?'resolution=ignore-duplicates,return=minimal':'return=minimal'},body:JSON.stringify(b)}),rest=(m,p,b)=>ALVA.rest(restRaw,m,p,b);
+async function cargar(){
+  ALVA.sinConexion=ALVA.localLibros=false;if(navigator.onLine){await ALVA.vaciar(rpcRaw,restRaw);ALVA.precargar(getRaw)}ST=await ALVA.estado();
+  try{
+    if(tab==='res')D.res=await cargarRes();
+    if(tab==='usr')D.usr=await get('perfiles?select=id,nombre,email,rol,activo&order=creado_en');
+    if(tab==='prov'||tab==='ent')D.sal=await rpc('saldos_proveedores');
+    if(tab==='prod'||tab==='ent')D.prods=await get('productos?select=id,codigo,nombre,precio_venta,existencias,unidad_medida,activo&order=nombre');
+    if(tab==='caja'){D.caja=(await get('caja_sesiones?select=id,saldo_inicial&estado=eq.abierta&limit=1'))[0]||null;D.cierres=await get('cierres_jornada?select=id,fecha,efectivo_esperado,efectivo_declarado&estado=neq.revisado&order=fecha')}
+    if(tab==='cont'){D.pend=await rpc('contar_pendientes_contables');D.cuentas=await get('cuentas?select=id,codigo,nombre&acepta_movimientos=eq.true&activa=eq.true&order=codigo')}
+  }catch(e){msg=e.message;err=true}
+  ALVA.overlay(await ALVA.DB.cola(),D);
+  render();
+}
+async function cargarRes(){
+  const L=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:'America/Havana'}),h=hoy();
+  const S=await Promise.allSettled([get('ventas?select=total,medio_pago,estado,fecha_hora&order=fecha_hora.desc&limit=500'),get('gastos?select=importe,estado,fecha&fecha=eq.'+h),get('productos?select=nombre,existencias,stock_minimo&activo=eq.true'),get('caja_sesiones?select=id&estado=eq.abierta&limit=1'),rpc('saldos_proveedores'),rpc('contar_pendientes_contables'),get('cierres_jornada?select=id&estado=neq.revisado')]);
+  const v=x=>x.status==='fulfilled'?x.value:null,R={};
+  const vt=(v(S[0])||[]).filter(x=>x.estado==='registrada'&&L(x.fecha_hora)===h);
+  R.ventas=v(S[0])?{n:vt.length,total:vt.reduce((a,x)=>a+Number(x.total),0),efec:vt.filter(x=>x.medio_pago==='efectivo').reduce((a,x)=>a+Number(x.total),0)}:null;
+  R.gastos=v(S[1])?v(S[1]).filter(x=>x.estado==='registrado').reduce((a,x)=>a+Number(x.importe),0):null;
+  R.bajos=v(S[2])?v(S[2]).filter(p=>Number(p.stock_minimo)>0&&Number(p.existencias)<=Number(p.stock_minimo)):null;
+  R.caja=v(S[3])?(v(S[3]).length?'Abierta':'Cerrada'):null;
+  R.pagar=v(S[4])?v(S[4]).reduce((a,x)=>a+Number(x.saldo),0):null;
+  R.pend=v(S[5])?v(S[5]).total:null;R.cierres=v(S[6])?v(S[6]).length:null;
+  return R;
+}
+const kpi=(t,x,s,i)=>`<div class="card" style="margin:0"><div class="row">${ic(i,26)}<span class="mut g">${t}</span></div><div class="n" style="font-size:22px;margin-top:6px">${x}</div><div class="mut">${s||'&nbsp;'}</div></div>`;
+function vRes(){
+  const R=D.res;if(!R)return '<p class="mut">Cargando…</p>';const m=x=>x==null?'—':money(x);
+  return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">`
+   +kpi('Ventas de hoy',m(R.ventas&&R.ventas.total),R.ventas?R.ventas.n+' ventas · efectivo '+money(R.ventas.efec):'Sin datos','wallet-plus')
+   +kpi('Gastos de hoy',m(R.gastos),'','wallet-minus')
+   +kpi('Caja',R.caja||'—','','safe')
+   +kpi('Por pagar a proveedores',m(R.pagar),'','truck')
+   +kpi('Por contabilizar',R.pend==null?'—':R.pend,R.pend?'Ve a Contabilidad':'Al día','clipboard')
+   +kpi('Cierres por recibir',R.cierres==null?'—':R.cierres,R.cierres?'Ve a Caja':'Al día','transfer')+`</div>`
+   +`<div class="card"><div class="row">${ic('alert',22)}<b class="g">Stock bajo</b></div>${R.bajos&&R.bajos.length?R.bajos.map(p=>`<div class="row"><span class="g">${esc(p.nombre)}</span><span class="n bad">${p.existencias}</span></div>`).join(''):`<p class="mut">${R.bajos?'Ningún producto bajo el mínimo.':'Sin datos.'}</p>`}</div>`;
+}
+const sel=(n,l,o)=>`<select name="${n}" aria-label="${l}">${o.map(x=>`<option value="${esc(x[0])}">${esc(x[1])}</option>`).join('')}</select>`;
+const inp=(n,l,t,r=1)=>`<input name="${n}" placeholder="${l}" aria-label="${l}" type="${t||'text'}" ${t==='number'?'step="0.01" min="0" inputmode="decimal"':''} ${r?'required':''}>`;
+const form=(id,campos,btn)=>`<form data-f="${id}" class="card" style="display:grid;gap:8px">${campos.join('')}<button>${btn}</button></form>`;
+const prodOpts=()=>D.prods.filter(p=>p.activo).map(p=>[p.id,p.nombre+' ('+p.codigo+')']);
+function vProd(){return form('prod',[inp('codigo','Código'),inp('nombre','Nombre del producto'),inp('precio','Precio de venta (CUP)','number'),sel('um','Unidad',[['unidad','Unidad'],['kg','Kilogramo'],['litro','Litro'],['caja','Caja'],['paquete','Paquete']]),inp('minimo','Stock mínimo (opcional)','number',0)],'Crear producto')
+  +D.prods.map(p=>`<div class="card row"><div class="g"><b>${esc(p.nombre)}</b> ${p.activo?'':'<span class="bad">(inactivo)</span>'}<div class="mut">${esc(p.codigo)} · ${p.existencias} ${esc(p.unidad_medida)}</div></div><span class="n">${money(p.precio_venta)}</span><button class="sec" data-a="precio" data-id="${p.id}">${ic('tag',18)}Precio</button><button class="sec" data-a="act" data-id="${p.id}">${p.activo?'Ocultar':'Activar'}</button></div>`).join('')}
+function vEnt(){return `<div class="card"><b>Entrada de mercancía</b><p class="mut">Añade cada producto recibido y registra la entrada completa.</p></div>`
+  +form('lin',[sel('p','Producto',prodOpts()),inp('c','Cantidad','number'),inp('k','Costo unitario (CUP)','number')],'Añadir a la entrada')
+  +(D.draft.length?`<div class="card">${D.draft.map((l,i)=>`<div class="row"><span class="g">${esc(l.n)} × ${l.cantidad}</span><span class="n">${money(l.cantidad*l.costo_unitario)}</span><button class="sec" data-a="quitar" data-id="${i}" aria-label="Quitar">${ic('close',20)}</button></div>`).join('')}<div class="row" style="margin-top:8px"><b class="g">Total</b><b class="n">${money(D.draft.reduce((s,l)=>s+l.cantidad*l.costo_unitario,0))}</b></div></div>`
+  +form('ent',[sel('prv','Proveedor',[['','Sin proveedor']].concat(D.sal.map(x=>[x.proveedor_id,x.nombre]))),inp('doc','Documento de origen (factura, nota…)','text',0),inp('resp','Quién recibe')],'Registrar entrada'):'')}
+function vProv(){return form('prov',[inp('n','Nombre del proveedor'),inp('c','Contacto','text',0),inp('t','Teléfono','text',0)],'Crear proveedor')
+  +D.sal.map(x=>`<div class="card row"><div class="g"><b>${esc(x.nombre)}</b><div class="mut">Comprado ${money(x.comprado)} · pagado ${money(x.pagado)}</div></div><b class="n ${x.saldo>0?'bad':''}">${money(x.saldo)}</b>${x.saldo>0?`<button data-a="pagar" data-id="${x.proveedor_id}">Pagar</button>`:''}</div>`).join('')+'<p class="mut">El número a la derecha es lo que se le debe a cada proveedor.</p>'}
+function vUsr(){return '<p class="mut">Los vendedores se registran desde la app y quedan pendientes hasta que los actives aquí.</p>'+D.usr.map(u=>`<div class="card"><div class="row"><div class="g"><b>${esc(u.nombre||u.email)}</b><div class="mut">${esc(u.email||'')} · ${u.rol==='admin'?'Administrador':'Vendedor'} · ${u.activo?'<span class="ok">Activo</span>':'<span class="bad">Pendiente</span>'}</div></div></div><div class="row" style="margin-top:8px"><button data-a="uact" data-id="${u.id}">${u.activo?'Desactivar':'Activar'}</button><button class="sec" data-a="urol" data-id="${u.id}">${u.rol==='admin'?'Pasar a vendedor':'Hacer administrador'}</button></div></div>`).join('')}
+function vCaja(){
+  let h=D.caja?`<div class="card"><b>Caja abierta</b><p class="mut">Saldo inicial ${money(D.caja.saldo_inicial)} CUP</p></div>`
+    +form('mov',[sel('t','Tipo',[['entrada_efectivo','Entrada de efectivo'],['salida_efectivo','Salida de efectivo'],['retiro_autorizado','Retiro autorizado']]),inp('m','Monto (CUP)','number'),inp('d','Descripción')],'Registrar movimiento')
+    +form('cerrarcaja',[inp('f','Efectivo contado en caja (CUP)','number'),inp('o','Observaciones','text',0)],'Cerrar caja')
+    :form('abrir',[inp('s','Saldo inicial (CUP)','number')],'Abrir caja');
+  h+='<h2>Cierres de vendedores por recibir</h2>'+(D.cierres.length?D.cierres.map(c=>`<div class="card row"><div class="g"><b>${c.fecha}</b><div class="mut">Esperado ${money(c.efectivo_esperado)} · declarado ${money(c.efectivo_declarado)}</div></div><button data-a="rev" data-id="${c.id}">Recibir</button></div>`).join(''):'<p class="mut">No hay cierres pendientes.</p>');
+  return h;}
+function vGas(){return form('gasto',[sel('c','Categoría',[['transporte','Transporte'],['electricidad','Electricidad'],['servicios','Servicios'],['reparaciones','Reparaciones'],['materiales','Materiales'],['otros','Otros']]),inp('d','Descripción'),inp('i','Importe (CUP)','number'),sel('m','Pagado con',[['efectivo','Efectivo (sale de caja)'],['transferencia','Transferencia'],['otro','Otro medio']]),inp('r','Responsable')],'Registrar gasto')}
+const tabla=(f,cols)=>`<table><tr>${cols.map(c=>`<th class="${c[2]?'n':''}">${c[0]}</th>`).join('')}</tr>${f.map(r=>`<tr>${cols.map(c=>`<td class="${c[2]?'n':''}">${c[2]?money(r[c[1]]):esc(r[c[1]])}</td>`).join('')}</tr>`).join('')}</table>`;
+function vCont(){
+  const p=D.pend,o=D.cuentas.map(c=>[c.id,c.codigo+' '+c.nombre]);
+  let h=`<div class="card"><b>${p&&p.total?p.total+' operaciones por contabilizar':'Todo contabilizado'}</b><button style="margin-top:8px;width:100%" data-a="contab" ${p&&p.total?'':'disabled'}>Contabilizar ahora</button></div>`;
+  h+=form('rep',[`<input name="desde" type="date" aria-label="Desde">`,`<input name="hasta" type="date" aria-label="Hasta" value="${hoy()}">`],'Ver informes');
+  if(D.rep){const r=D.rep;
+    h+=`<div class="card"><b>Estado de resultados</b>${tabla(r.er.ingresos.concat(r.er.gastos),[['Cuenta','nombre'],['Importe','importe',1]])}<div class="row" style="margin-top:6px"><b class="g">Resultado</b><b class="n ${r.er.resultado<0?'bad':'ok'}">${money(r.er.resultado)}</b></div></div>`
+     +`<div class="card"><b>Balance general</b>${tabla(r.bg.activos.concat(r.bg.pasivos,r.bg.patrimonio),[['Cuenta','nombre'],['Saldo','importe',1]])}<p class="mut">Resultado acumulado ${money(r.bg.resultado_acumulado)} · Activos ${money(r.bg.total_activos)} · Pasivo + patrimonio ${money(r.bg.total_pasivo_patrimonio)}</p><b class="${r.bg.cuadra?'ok':'bad'}">${r.bg.cuadra?'Cuadra':'No cuadra'}</b></div>`
+     +`<div class="card"><b>Balance de comprobación</b>${tabla(r.bc.filas,[['Cuenta','nombre'],['Debe','debe',1],['Haber','haber',1]])}<b class="${r.bc.cuadra?'ok':'bad'}">${r.bc.cuadra?'Debe = Haber':'Descuadrado'}</b></div>`}
+  if(D.rep)h+='<div class="row noimp" style="margin-bottom:10px"><button data-a="imp">'+ic('doc',18)+'Imprimir / guardar PDF</button></div>';
+  h+='<h2>Asiento manual (por ejemplo, saldos iniciales)</h2>'+form('asiento',[inp('con','Concepto'),sel('db','Cuenta al debe',o),sel('cr','Cuenta al haber',o),inp('i','Importe (CUP)','number')],'Registrar asiento');
+  return h;}
+function render(){
+  const a=$('#app');
+  if(!ses)return a.innerHTML='<main><div class="card"><b>Primero inicia sesión</b><p><a href="index.html">Ir a la app</a></p></div></main>';
+  if(perfil&&perfil.rol!=='admin')return a.innerHTML='<main><div class="card bad">Esta sección es solo para el administrador. <a href="index.html">Volver</a></div></main>';
+  const T=[['res','Resumen','chart'],['prod','Productos','folder'],['ent','Entradas','transfer'],['prov','Proveedores','truck'],['caja','Caja','safe'],['gas','Gastos','wallet-minus'],['cont','Contabilidad','clipboard'],['usr','Usuarios','gear']];
+  a.innerHTML=`<header>${MARCA}<a href="ops.html">Operaciones</a><a href="index.html">Vender</a></header><nav>${T.map(([k,n,i])=>`<button class="${tab===k?'on':''}" data-a="tab" data-id="${k}">${ic(i)}<span>${n}</span></button>`).join('')}</nav><main>${ALVA.banner(ST)}${msg?`<div class="msg ${err?'bad':'ok'}" role="status">${esc(msg)}</div>`:''}${{usr:vUsr,res:vRes,prod:vProd,ent:vEnt,prov:vProv,caja:vCaja,gas:vGas,cont:vCont}[tab]()}</main>`;
+}
+const acc={
+  async prod(v){await rest('POST','/rest/v1/productos',{id:uid(),codigo:v.codigo.trim(),nombre:v.nombre.trim(),precio_venta:+v.precio,unidad_medida:v.um,stock_minimo:+(v.minimo||0)});return 'Producto creado.'},
+  async lin(v){const p=D.prods.find(x=>x.id===v.p);D.draft.push({producto_id:v.p,n:p.nombre,cantidad:+v.c,costo_unitario:+v.k});return ''},
+  async ent(v){const r=await rpc('registrar_vale_entrada',{p_id:uid(),p_fecha:hoy(),p_proveedor_id:v.prv||null,p_documento_origen:v.doc||null,p_responsable:v.resp,p_observaciones:null,p_lineas:D.draft.map(({producto_id,cantidad,costo_unitario})=>({producto_id,cantidad,costo_unitario}))});D.draft=[];return 'Entrada registrada (vale '+(r.numero??'')+').'},
+  async prov(v){await rest('POST','/rest/v1/proveedores',{id:uid(),nombre:v.n.trim(),contacto:v.c||null,telefono:v.t||null});return 'Proveedor creado.'},
+  async abrir(v){await rpc('abrir_caja',{p_id:uid(),p_saldo_inicial:+v.s});return 'Caja abierta.'},
+  async mov(v){await rpc('registrar_movimiento_caja',{p_id:uid(),p_tipo:v.t,p_monto:+v.m,p_descripcion:v.d});return 'Movimiento registrado.'},
+  async cerrarcaja(v){const r=await rpc('cerrar_caja',{p_sesion:D.caja.id,p_saldo_fisico:+v.f,p_observaciones:v.o||null});return 'Caja cerrada. Diferencia: '+money(r.diferencia??0)},
+  async gasto(v){await rpc('registrar_gasto',{p_id:uid(),p_fecha:hoy(),p_categoria:v.c,p_descripcion:v.d,p_importe:+v.i,p_medio_pago:v.m,p_responsable:v.r});return 'Gasto registrado.'},
+  async rep(v){const d=v.desde||null,h=v.hasta||null;D.rep={er:await rpc('estado_resultados',{p_desde:d,p_hasta:h}),bg:await rpc('balance_general',{p_hasta:h}),bc:await rpc('balance_comprobacion',{p_desde:d,p_hasta:h})};return ''},
+  async asiento(v){if(v.db===v.cr)throw new Error('Elige cuentas distintas.');await rpc('registrar_asiento_manual',{p_id:uid(),p_fecha:hoy(),p_concepto:v.con,p_referencia:null,p_lineas:[{cuenta_id:v.db,debe:+v.i},{cuenta_id:v.cr,haber:+v.i}]});return 'Asiento registrado.'}
+};
+async function run(fn){msg='';err=false;try{const m=await fn();if(m)msg=m;if(ALVA.encolado){msg='Guardado sin conexión. Se enviará solo al reconectar.';ALVA.encolado=false}}catch(e){msg=e.message;err=true}await cargar()}
+document.addEventListener('submit',e=>{const f=e.target.dataset.f;if(!f)return;e.preventDefault();const v=Object.fromEntries(new FormData(e.target));run(()=>acc[f](v))});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
+  if(a==='tab'){tab=id;msg='';cargar()}
+  else if(a==='quitar'){D.draft.splice(+id,1);render()}
+  else if(a==='precio'){const n=prompt('Nuevo precio de venta (CUP):');if(n===null||isNaN(+n)||n==='')return;run(async()=>{await rest('PATCH','/rest/v1/productos?id=eq.'+id,{precio_venta:+n});return 'Precio actualizado.'})}
+  else if(a==='act'){const p=D.prods.find(x=>x.id===id);run(async()=>{await rest('PATCH','/rest/v1/productos?id=eq.'+id,{activo:!p.activo});return 'Producto actualizado.'})}
+  else if(a==='rev'){const n=prompt('Efectivo recibido del vendedor (CUP):');if(n===null||isNaN(+n)||n==='')return;run(async()=>{await rpc('revisar_cierre',{p_id:id,p_efectivo_recibido:+n,p_notas:null});return 'Cierre recibido.'})}
+  else if(a==='pagar'){const x=D.sal.find(y=>y.proveedor_id===id),n=prompt('Pagar a '+x.nombre+' (debe '+money(x.saldo)+'). Monto en CUP:');if(n===null||isNaN(+n)||+n<=0)return;const m=confirm('¿Se paga en efectivo desde la caja?\n\nAceptar = efectivo\nCancelar = transferencia')?'efectivo':'transferencia';run(async()=>{await rpc('registrar_pago_proveedor',{p_id:uid(),p_proveedor_id:id,p_monto:+n,p_medio_pago:m,p_descripcion:null});return 'Pago registrado.'})}
+  else if(a==='desc'){ALVA.DB.quitar(id).then(cargar)}
+  else if(a==='imp')print();
+  else if(a==='uact'){const u=D.usr.find(x=>x.id===id);run(async()=>{await api('/rest/v1/perfiles?id=eq.'+id,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({activo:!u.activo})});return 'Usuario actualizado.'})}
+  else if(a==='urol'){const u=D.usr.find(x=>x.id===id),n=u.rol==='admin'?'vendedor':'admin';if(!confirm('¿Cambiar a '+(u.nombre||u.email)+' a '+(n==='admin'?'administrador':'vendedor')+'?'))return;run(async()=>{await api('/rest/v1/perfiles?id=eq.'+id,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({rol:n})});return 'Rol actualizado.'})}
+  else if(a==='contab'){run(async()=>{const r=await rpc('contabilizar_pendientes');if(r.pendiente)return '';if(r.errores.length){err=true;return r.contabilizados+' contabilizadas; '+r.errores.length+' con error: '+r.errores[0].error}return r.contabilizados+' operaciones contabilizadas.'})}
+});
+addEventListener('online',cargar);addEventListener('offline',render);
+(async()=>{
+  if(!ses)return render();
+  try{perfil=(await get('perfiles?select=rol,activo&id=eq.'+ses.uid))[0]}catch(e){msg=e.message;err=true}
+  cargar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f2a33">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>ALVA SIGEM · Operaciones</title>
+<style>
+:root{--ink:#0f2a33;--bg:#eef3f4;--card:#fff;--line:#d3dee1;--acc:#0e7c86;--moon:#e9b949;--bad:#b3261e;--ok:#1b7a43;--mut:#5b7078}
+@media(prefers-color-scheme:dark){:root{--ink:#e8f0f2;--bg:#0b1a20;--card:#122830;--line:#24414b;--acc:#2bb3bf;--mut:#8aa5ad}}
+*{box-sizing:border-box;margin:0}
+body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,input,select{font:inherit;color:inherit}
+button{border:0;border-radius:12px;padding:10px 14px;background:var(--acc);color:#fff;font-weight:600;min-height:44px}
+button.sec{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+input,select{width:100%;padding:11px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);min-height:44px}
+:focus-visible{outline:3px solid var(--moon);outline-offset:2px}
+#app{max-width:640px;margin:0 auto}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#0f2a33;color:#eef3f4}
+header b{flex:1;font-size:18px}header a{color:#eef3f4}
+nav{display:flex;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line)}
+nav button{flex:1 0 auto;background:none;color:var(--mut);border-radius:0;border-bottom:3px solid transparent}
+nav button.on{color:var(--ink);border-color:var(--moon)}
+main{padding:14px 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.g{flex:1;min-width:0}
+.mut{color:var(--mut);font-size:14px}.bad{color:var(--bad)}.ok{color:var(--ok)}
+.n{font-variant-numeric:tabular-nums;font-weight:600}
+.msg{padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);margin:0 0 10px}
+.tw{overflow-x:auto}table{border-collapse:collapse;font-size:13px;width:100%}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+h2{font-size:17px;margin:14px 0 8px}
+@media screen{.doc{position:fixed;inset:0;z-index:50;background:#fff;color:#000;overflow:auto;padding:16px;max-width:640px;margin:0 auto}}
+.doc table{width:100%}.doc td,.doc th{white-space:normal;font-size:14px}
+@media print{.doc{position:static}header,nav,form,.noimp{display:none!important}body{background:#fff;color:#000}.card{border:0}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="ui.js"></script>
+<script src="data.js"></script>
+<script>
+const U='https://rtlfckdpqqijolpujgye.supabase.co',K='sb_publishable_9tqYwFFnCf5PdjCHK7bkOA_akVMuUeg';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=n=>Number(n||0).toLocaleString('es-CU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const uid=()=>crypto.randomUUID(),$=s=>document.querySelector(s);
+const hoy=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Havana'});
+const fh=t=>new Date(t).toLocaleString('es-CU',{timeZone:'America/Havana',dateStyle:'short',timeStyle:'short'});
+let ses=JSON.parse(localStorage.getItem('mlg_ses')||'null'),perfil=null,tab='sal',msg='',err=false,D={ve:[],vs:[],pv:[],doc:null,prods:[],ventas:[],gastos:[],cuentas:[],draft:[],rep:null};
+async function raw(p,o,a){
+  let r;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),30000);try{r=await fetch(U+p,{...o,signal:ac.signal,headers:{apikey:K,'Content-Type':'application/json',...(a?{Authorization:'Bearer '+ses.access_token}:{}),...o.headers}})}catch(e){throw new Error('Sin conexión')}finally{clearTimeout(to)}
+  const t=await r.text();let d=null;try{d=t?JSON.parse(t):null}catch{}
+  if(!r.ok)throw new Error((d&&(d.message||d.msg||d.error_description))||'Error '+r.status);return d;
+}
+async function api(p,o={}){
+  if(ses.exp<Date.now()/1000+60){try{const r=await raw('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:ses.refresh_token})},0);ses={access_token:r.access_token,refresh_token:r.refresh_token,exp:Math.floor(Date.now()/1000)+r.expires_in,uid:ses.uid};localStorage.setItem('mlg_ses',JSON.stringify(ses))}catch(e){}}
+  return raw(p,o,1);
+}
+const rpcRaw=(f,b)=>api('/rest/v1/rpc/'+f,{method:'POST',body:JSON.stringify(b||{})}),getRaw=p=>api('/rest/v1/'+p);
+const rpc=(f,b)=>ALVA.rpc(rpcRaw,f,b),get=p=>ALVA.get(getRaw,p);let ST={pend:0,err:[]};
+const restRaw=(m,p,b)=>api(p,{method:m,headers:{Prefer:m==='POST'?'resolution=ignore-duplicates,return=minimal':'return=minimal'},body:JSON.stringify(b)}),rest=(m,p,b)=>ALVA.rest(restRaw,m,p,b);
+async function cargar(){
+  ALVA.sinConexion=ALVA.localLibros=false;if(navigator.onLine){await ALVA.vaciar(rpcRaw,restRaw);ALVA.precargar(getRaw)}ST=await ALVA.estado();
+  try{
+    D.prods=await get('productos?select=id,codigo,nombre,existencias,unidad_medida,activo&order=nombre');
+    if(tab==='vales'){[D.ve,D.vs,D.pv]=await Promise.all([get('vales_entrada?select=id,numero,fecha,total,estado,proveedor_id,documento_origen,responsable_recepcion,observaciones,vales_entrada_lineas(producto_id,cantidad,costo_unitario,importe)&order=numero.desc&limit=20'),get('vales_salida?select=id,numero,fecha,motivo,valor_total,estado,responsable,autorizado_nombre,observaciones,vales_salida_lineas(producto_id,cantidad,costo_unitario,valor)&order=numero.desc&limit=20'),get('proveedores?select=id,nombre')])}
+    if(tab==='ven')D.ventas=await get('ventas?select=id,comprobante,total,medio_pago,estado,fecha_hora,venta_lineas(id,producto_id,cantidad,importe)&order=fecha_hora.desc&limit=25');
+    if(tab==='gas')D.gastos=await get('gastos?select=id,fecha,categoria,descripcion,importe,estado&order=fecha.desc,creado_en.desc&limit=25');
+    if(tab==='inf'&&!D.cuentas.length)D.cuentas=await get('cuentas?select=id,codigo,nombre&order=codigo');
+  }catch(e){msg=e.message;err=true}
+  ALVA.overlay(await ALVA.DB.cola(),D);
+  render();
+}
+const pn=id=>(D.prods.find(p=>p.id===id)||{}).nombre||'Producto';
+const sel=(n,l,o)=>`<select name="${n}" aria-label="${l}">${o.map(x=>`<option value="${esc(x[0])}">${esc(x[1])}</option>`).join('')}</select>`;
+const inp=(n,l,t,r=1)=>`<input name="${n}" placeholder="${l}" aria-label="${l}" type="${t||'text'}" ${t==='number'?'step="0.01" min="0" inputmode="decimal"':''} ${r?'required':''}>`;
+const form=(id,c,b)=>`<form data-f="${id}" class="card" style="display:grid;gap:8px">${c.join('')}<button>${b}</button></form>`;
+function vSal(){
+  return form('lin',[sel('p','Producto',D.prods.filter(p=>p.activo).map(p=>[p.id,p.nombre+' ('+p.existencias+' disp.)'])),inp('c','Cantidad','number')],'Añadir a la salida')
+  +(D.draft.length?`<div class="card">${D.draft.map((l,i)=>`<div class="row"><span class="g">${esc(l.n)} × ${l.cantidad}</span><button class="sec" data-a="quitar" data-id="${i}" aria-label="Quitar">${ic('close',20)}</button></div>`).join('')}</div>`
+  +form('sal',[sel('m','Motivo',[['consumo_interno','Consumo interno'],['merma','Merma'],['deterioro','Deterioro'],['otra_autorizada','Otra salida autorizada']]),inp('r','Responsable'),inp('o','Observaciones','text',0)],'Registrar salida'):'');
+}
+function vVen(){
+  return D.ventas.map(v=>`<div class="card"><div class="row"><b class="g">${esc(v.comprobante)}</b><span class="n">${money(v.total)}</span></div>
+  <div class="mut">${fh(v.fecha_hora)} · ${v.medio_pago} · ${v.estado==='anulada'?'<span class="bad">Anulada</span>':'Registrada'}</div>
+  ${v.venta_lineas.map(l=>`<div class="mut">${l.cantidad}× ${esc(pn(l.producto_id))} — ${money(l.importe)}</div>`).join('')}
+  ${v.estado==='registrada'?`<div class="row noimp" style="margin-top:8px"><button class="sec" data-a="dev" data-id="${v.id}">Devolver</button><button class="sec" data-a="anv" data-id="${v.id}">Anular venta</button></div>`:''}</div>`).join('')||'<p class="mut">No hay ventas.</p>';
+}
+function vGas(){
+  return D.gastos.map(g=>`<div class="card row"><div class="g"><b>${esc(g.descripcion)}</b><div class="mut">${g.fecha} · ${g.categoria} · ${g.estado==='anulado'?'<span class="bad">Anulado</span>':'Registrado'}</div></div><span class="n">${money(g.importe)}</span>${g.estado==='registrado'?`<button class="sec" data-a="ang" data-id="${g.id}">Anular</button>`:''}</div>`).join('')||'<p class="mut">No hay gastos.</p>';
+}
+function vVales(){
+  const f=(t,v)=>`<div class="card row"><div class="g"><b>N.º ${v.numero}</b> · ${v.fecha}<div class="mut">${t==='e'?'Entrada':'Salida'} · ${money(t==='e'?v.total:v.valor_total)} CUP${v.estado!=='confirmado'?' · '+esc(v.estado):''}</div></div><button data-a="pdf" data-id="${t}:${v.id}">${ic('doc',18)}PDF</button></div>`;
+  return '<h2>Entradas</h2>'+(D.ve.map(v=>f('e',v)).join('')||'<p class="mut">No hay entradas.</p>')+'<h2>Salidas</h2>'+(D.vs.map(v=>f('s',v)).join('')||'<p class="mut">No hay salidas.</p>');
+}
+function armarDoc(t,id){
+  const e=t==='e',v=(e?D.ve:D.vs).find(x=>x.id===id),ls=e?v.vales_entrada_lineas:v.vales_salida_lineas;
+  const prov=e&&v.proveedor_id?(D.pv.find(p=>p.id===v.proveedor_id)||{}).nombre:'';
+  const MOT={consumo_interno:'Consumo interno',merma:'Merma',deterioro:'Deterioro',otra_autorizada:'Otra salida autorizada'};
+  const firma='<div class="g" style="border-top:1px solid #000;padding-top:4px;font-size:13px">';
+  D.doc=`<div class="doc"><div class="noimp row" style="margin-bottom:12px"><button data-a="pimp">Imprimir / guardar PDF</button><button class="sec" style="color:#000" data-a="cdoc">Cerrar</button></div>
+  <div class="row" style="gap:12px"><img src="mark.webp" alt="" width="52" height="52" style="border-radius:10px"><div><b style="font-size:20px">ALVA SIGEM</b><div style="font-size:12px">Sistema de Gestión Empresarial y Mercantil</div></div></div>
+  <h2 style="font-size:20px;margin:16px 0 4px">Vale de ${e?'entrada':'salida'} N.º ${v.numero}</h2>
+  <p>Fecha: ${v.fecha}${v.estado!=='confirmado'?' · Estado: '+esc(v.estado):''}</p>
+  ${e?`<p>Proveedor: ${esc(prov||'—')}</p><p>Documento de origen: ${esc(v.documento_origen||'—')}</p><p>Recibe: ${esc(v.responsable_recepcion||'—')}</p>`:`<p>Motivo: ${esc(MOT[v.motivo]||v.motivo)}</p><p>Responsable: ${esc(v.responsable||'—')}</p>${v.autorizado_nombre?`<p>Autoriza: ${esc(v.autorizado_nombre)}</p>`:''}`}
+  <table style="margin-top:10px"><tr><th>Producto</th><th>Cant.</th><th>Costo unit.</th><th>Importe</th></tr>${ls.map(l=>`<tr><td>${esc(pn(l.producto_id))}</td><td>${l.cantidad}</td><td>${money(l.costo_unitario)}</td><td>${money(e?l.importe:l.valor)}</td></tr>`).join('')}<tr><th colspan="3">Total</th><th>${money(e?v.total:v.valor_total)}</th></tr></table>
+  ${v.observaciones?`<p>Observaciones: ${esc(v.observaciones)}</p>`:''}
+  <div class="row" style="margin-top:60px;gap:40px">${firma}Entrega</div>${firma}Recibe</div></div></div>`;
+}
+function vInf(){
+  let h=form('inf',[sel('t','Informe',[['ventas','Ventas'],['gastos','Gastos'],['inv','Inventario actual'],['cxp','Cuentas por pagar a proveedores'],['diario','Libro diario'],['mayor','Libro mayor (elige cuenta)']]),sel('cta','Cuenta (solo libro mayor)',D.cuentas.map(c=>[c.id,c.codigo+' '+c.nombre])),`<input name="desde" type="date" aria-label="Desde">`,`<input name="hasta" type="date" aria-label="Hasta" value="${hoy()}">`],'Ver informe');
+  const r=D.rep;if(r)h+=`<div class="card"><b>${esc(r.titulo)}</b><div class="mut">${esc(r.sub||'')}</div><div class="tw"><table><tr>${r.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>${r.rows.map(x=>`<tr>${x.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>${r.rows.length?'':'<p class="mut">Sin datos en este periodo.</p>'}<div class="row noimp" style="margin-top:10px"><button data-a="csv">${ic('doc',18)}Descargar para Excel</button><button class="sec" data-a="imp">${ic('doc',18)}Imprimir / guardar PDF</button></div></div>`;
+  return h;
+}
+function render(){
+  const a=$('#app');
+  if(!ses)return a.innerHTML='<main><div class="card"><b>Primero inicia sesión</b><p><a href="index.html">Ir a la app</a></p></div></main>';
+  if(perfil&&perfil.rol!=='admin')return a.innerHTML='<main><div class="card bad">Solo para el administrador. <a href="index.html">Volver</a></div></main>';
+  const T=[['sal','Salidas','transfer'],['ven','Ventas','wallet-plus'],['gas','Gastos','wallet-minus'],['vales','Vales','doc'],['inf','Informes','chart']];
+  a.innerHTML=`<header>${MARCA}<a href="admin.html">Administración</a><a href="index.html">Vender</a></header><nav>${T.map(([k,n,i])=>`<button class="${tab===k?'on':''}" data-a="tab" data-id="${k}">${ic(i)}<span>${n}</span></button>`).join('')}</nav><main>${ALVA.banner(ST)}${msg?`<div class="msg ${err?'bad':'ok'}" role="status">${esc(msg)}</div>`:''}${{sal:vSal,ven:vVen,gas:vGas,vales:vVales,inf:vInf}[tab]()}</main>${D.doc||''}`;
+}
+const rango=(d,h)=>(d?'Desde '+d+' ':'')+(h?'hasta '+h:'');
+const acc={
+  async lin(v){D.draft.push({producto_id:v.p,n:pn(v.p),cantidad:+v.c});return ''},
+  async sal(v){const r=await rpc('registrar_vale_salida',{p_id:uid(),p_fecha:hoy(),p_motivo:v.m,p_responsable:v.r,p_observaciones:v.o||null,p_lineas:D.draft.map(({producto_id,cantidad})=>({producto_id,cantidad})),p_autorizar_negativo:false,p_motivo_incidencia:null});D.draft=[];return 'Salida registrada (vale '+(r.numero??'')+').'},
+  async inf(v){
+    const d=v.desde||null,h=v.hasta||null,dh=(c)=>(d?'&'+c+'=gte.'+d:'')+(h?'&'+c+'=lte.'+h:'');let R;
+    if(v.t==='ventas'){const L=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:'America/Havana'});const x=(await get('ventas?select=comprobante,fecha_hora,medio_pago,estado,total&order=fecha_hora&limit=2000')).filter(r=>(!d||L(r.fecha_hora)>=d)&&(!h||L(r.fecha_hora)<=h));R={titulo:'Ventas',cols:['Comprobante','Fecha','Medio','Estado','Total'],rows:x.map(r=>[r.comprobante,fh(r.fecha_hora),r.medio_pago,r.estado,money(r.total)])}}
+    else if(v.t==='gastos'){const x=(await get('gastos?select=fecha,categoria,descripcion,medio_pago,estado,importe&order=fecha&limit=2000')).filter(r=>(!d||r.fecha>=d)&&(!h||r.fecha<=h));R={titulo:'Gastos',cols:['Fecha','Categoría','Descripción','Medio','Estado','Importe'],rows:x.map(r=>[r.fecha,r.categoria,r.descripcion,r.medio_pago,r.estado,money(r.importe)])}}
+    else if(v.t==='inv'){R={titulo:'Inventario actual',sub:'Al '+hoy(),cols:['Código','Producto','Existencias','Unidad'],rows:D.prods.filter(p=>p.activo).map(p=>[p.codigo,p.nombre,p.existencias,p.unidad_medida])}}
+    else if(v.t==='cxp'){const x=await rpc('saldos_proveedores');R={titulo:'Cuentas por pagar',sub:'Al '+hoy(),cols:['Proveedor','Comprado','Pagado','Debe'],rows:x.map(r=>[r.nombre,money(r.comprado),money(r.pagado),money(r.saldo)])}}
+    else if(v.t==='diario'){const x=await rpc('libro_diario',{p_desde:d,p_hasta:h});R={titulo:'Libro diario',cols:['N.º','Fecha','Concepto','Cuenta','Debe','Haber'],rows:x.map(r=>[r.numero,r.fecha,r.concepto,r.cuenta_codigo+' '+r.cuenta_nombre,money(r.debe),money(r.haber)])}}
+    else{const x=await rpc('libro_mayor',{p_cuenta:v.cta,p_desde:d,p_hasta:h});R={titulo:'Libro mayor: '+x.cuenta.codigo+' '+x.cuenta.nombre,sub:'Saldo anterior '+money(x.saldo_anterior)+' · saldo final '+money(x.saldo_final),cols:['N.º','Fecha','Concepto','Debe','Haber','Saldo'],rows:x.movimientos.map(r=>[r.numero,r.fecha,r.concepto,money(r.debe),money(r.haber),money(r.saldo)])}}
+    R.sub=[R.sub,rango(d,h)].filter(Boolean).join(' · ');D.rep=R;return ''}
+};
+async function run(fn){msg='';err=false;try{const m=await fn();if(m)msg=m;if(ALVA.encolado){msg='Guardado sin conexión. Se enviará solo al reconectar.';ALVA.encolado=false}}catch(e){msg=e.message;err=true}await cargar()}
+function csv(){
+  const r=D.rep,q=c=>'"'+String(c).replace(/"/g,'""')+'"';
+  const t='\ufeff'+[r.cols].concat(r.rows).map(x=>x.map(q).join(',')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv;charset=utf-8'}));a.download=r.titulo.replace(/[^\w]+/g,'_')+'_'+hoy()+'.csv';a.click();
+}
+document.addEventListener('submit',e=>{const f=e.target.dataset.f;if(!f)return;e.preventDefault();const v=Object.fromEntries(new FormData(e.target));run(()=>acc[f](v))});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
+  if(a==='tab'){tab=id;msg='';cargar()}
+  else if(a==='quitar'){D.draft.splice(+id,1);render()}
+  else if(a==='desc'){ALVA.DB.quitar(id).then(cargar)}
+  else if(a==='pdf'){const[t,i]=id.split(':');armarDoc(t,i);render();scrollTo(0,0)}
+  else if(a==='cdoc'){D.doc=null;render()}
+  else if(a==='pimp')print();
+  else if(a==='csv')csv();else if(a==='imp')print();
+  else if(a==='anv'){const m=prompt('Motivo de la anulación:');if(!m||!m.trim())return;run(async()=>{await rpc('anular_venta',{p_venta_id:id,p_motivo:m.trim()});return 'Venta anulada.'})}
+  else if(a==='ang'){const m=prompt('Motivo de la anulación:');if(!m||!m.trim())return;run(async()=>{await rpc('anular_gasto',{p_id:id,p_motivo:m.trim()});return 'Gasto anulado.'})}
+  else if(a==='dev'){
+    const v=D.ventas.find(x=>x.id===id),ls=[];
+    for(const l of v.venta_lineas){const n=prompt('Devolver de «'+pn(l.producto_id)+'» (vendidas '+l.cantidad+'). Cantidad, 0 si ninguna:','0');if(n===null)return;if(+n>0)ls.push({venta_linea_id:l.id,cantidad:+n})}
+    if(!ls.length)return;const m=prompt('Motivo de la devolución:');if(!m||!m.trim())return;
+    run(async()=>{await rpc('registrar_devolucion',{p_id:uid(),p_venta_id:id,p_motivo:m.trim(),p_lineas:ls});return 'Devolución registrada.'});
+  }
+});
+addEventListener('online',cargar);addEventListener('offline',render);
+(async()=>{
+  if(!ses)return render();
+  try{perfil=(await get('perfiles?select=rol&id=eq.'+ses.uid))[0]}catch(e){msg=e.message;err=true}
+  cargar();
+})();
+</script>
+</body>
+</html>
